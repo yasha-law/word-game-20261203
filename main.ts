@@ -18,7 +18,7 @@
 // is erasable TypeScript, so `node main.ts` runs it as-is.
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -72,13 +72,22 @@ function outputDir(): string {
  * Stage a clean output directory: drop whatever was there (a stale run's
  * files must never leak into the hand-in), then copy game/ and
  * screenshots/ over byte for byte.
+ *
+ * Only the ENTRIES inside the output directory are removed — never the
+ * directory itself. In the grader the output directory is a root-owned
+ * mount point the program's user (65534:65534) cannot remove, rename,
+ * recreate or chmod, so rmSync(out, { recursive: true }) fails with
+ * EACCES and the run exits 1; the directory also starts empty, so there
+ * is nothing to clear beyond its entries.
  */
 function stageHandIn(root: string, out: string): void {
   if (out === root) {
     throw new Error('refusing to use the repository root itself as the output directory');
   }
-  rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
+  for (const entry of readdirSync(out)) {
+    rmSync(join(out, entry), { recursive: true, force: true });
+  }
   for (const dir of HAND_IN_DIRS) {
     cpSync(join(root, dir), join(out, dir), { recursive: true });
   }
